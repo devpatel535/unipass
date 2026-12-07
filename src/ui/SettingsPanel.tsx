@@ -3,6 +3,7 @@ import { codePointLength } from '../crypto/encoding';
 import { argon2Status } from '../crypto/kdf';
 import { MAX_WRITES_PER_KEY } from '../crypto/aead';
 import { PRESETS } from '../generator';
+import { StorageSection } from './StorageNotice';
 import { useVault } from '../state/store';
 import {
   Badge,
@@ -110,6 +111,10 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
             against custom hardware than Argon2id for the same wall-clock cost.
           </p>
         ) : null}
+      </Section>
+
+      <Section title="Storage durability">
+        <StorageSection />
       </Section>
 
       <Section title="Behaviour">

@@ -24,6 +24,7 @@ import {
   vaultExists,
   type OpenVault,
 } from '../vault/repository';
+import { requestPersistence, storageStatus } from '../vault/storage';
 import {
   validateItem,
   type VaultDocument,
@@ -107,6 +108,22 @@ export const useVault = create<State & Actions>((set, get) => ({
         label: open.label,
         lastActivityAt: Date.now(),
       });
+
+      /*
+       * There is now something on this device worth keeping, so ask the
+       * browser to keep it. A refusal is an answer, not an error: the user
+       * is told, because the consequence is a vault that disappears.
+       */
+      void (async () => {
+        const before = await storageStatus();
+        if (!before.supported || before.persisted) return;
+        if (!(await requestPersistence())) {
+          get().toast(
+            'The browser would not grant persistent storage. This vault may be evicted under disk pressure — install the app, and keep an encrypted export.',
+            'warn',
+          );
+        }
+      })();
     } catch (error) {
       set({ error: message(error) });
     } finally {

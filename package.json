@@ -12,7 +12,9 @@
     "typecheck": "tsc -b --force",
     "lint": "oxlint",
     "check": "npm run typecheck && npm run lint && npm run test",
-    "e2e": "node e2e/smoke.mjs"
+    "e2e": "node e2e/smoke.mjs && node e2e/pwa.mjs",
+    "e2e:smoke": "node e2e/smoke.mjs",
+    "e2e:pwa": "node e2e/pwa.mjs"
   },
   "dependencies": {
     "dexie": "^4.4.7",
@@ -32,7 +34,14 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-build": "^7.4.1",
+    "workbox-window": "^7.4.1"
   },
-  "description": "A local-first, zero-knowledge password manager with a Unicode-aware generator."
+  "description": "A local-first, zero-knowledge password manager with a Unicode-aware generator.",
+  "overrides": {
+    "glob": "^15.0.2",
+    "minimatch": "^11.0.10"
+  }
 }

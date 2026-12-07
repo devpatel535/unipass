@@ -2,9 +2,10 @@
 
 A local-first, zero-knowledge password manager with a Unicode-aware generator.
 
-**Phase 1 of the plan is complete and working.** The vault is created, encrypted,
-stored, reopened and searched entirely on the device. Nothing is sent anywhere,
-because there is nowhere yet to send it.
+**Phase 1 is complete, and the app is now an installable PWA that runs with the
+network removed.** The vault is created, encrypted, stored, reopened and searched
+entirely on the device. Nothing is sent anywhere, because there is nowhere to
+send it and no code here that could.
 
 ```bash
 npm install
@@ -18,7 +19,7 @@ For the browser-level test, which is the one that matters:
 ```bash
 npm i -D playwright && npx playwright install chromium
 npm run build && npm run preview &
-npm run e2e
+npm run e2e          # smoke test + PWA/offline test
 ```
 
 ---
@@ -34,10 +35,11 @@ npm run e2e
 | Item CRUD, tags, accent-folding search, clipboard auto-clear | done |
 | Auto-lock on idle and on hidden tab | done |
 | Master-password change, encrypted and plaintext export, import with merge | done |
-| Cloud sync (Phase 2) | not started |
+| PWA: manifest, icons, service worker, install offer, offline operation | done |
+| Persistent-storage request and durability reporting | done |
+| Cloud sync (Phase 2) | not started, and may never be |
 | Browser extension (Phase 3) | not started |
 | TOTP codes, breach checking, sharing (Phase 4) | secrets are stored; codes are not generated |
-| PWA service worker and install manifest (Phase 7 of the plan) | not started |
 
 ## Architecture
 
@@ -45,7 +47,8 @@ npm run e2e
 src/
   crypto/      encoding, key derivation, AEAD, envelope format
   generator/   character sets, unbiased randomness, generation, strength
-  vault/       data model, Dexie schema, repository, clipboard
+  vault/       data model, Dexie schema, repository, clipboard, storage durability
+  pwa/         install, update and offline-readiness state
   state/       the single Zustand store
   ui/          React components
 ```
@@ -90,6 +93,54 @@ before it can derive the key that would decrypt them. It is therefore bound into
 the GCM associated data, canonically serialised field by field. An attacker who
 rewrites `iterations: 3` to `iterations: 1`, hoping for a cheaper offline attack,
 produces an envelope that no longer opens at all. There is a test for this.
+
+## There is no account. The master password is the whole of it.
+
+Worth stating plainly, because the plan used the word "password" for two
+unrelated things.
+
+The **master password** is the key. It is normalised, stretched through
+Argon2id, and never stored, transmitted, or written down by this program in any
+form. There is no copy of it, no hash of it, and no hint. Everything in the
+vault is encrypted under a key derived from it, and that is the entire security
+model today.
+
+The **account** — the email, the server-side login, the server-side 2FA — belongs
+to Phase 2, which does not exist. There is no registration, no email field, no
+network request, and `connect-src 'self'` in the Content Security Policy means
+the page could not reach a server even if some future dependency tried.
+
+So a local-only build is not a reduced version of the plan. It is the plan's
+Phase 1, which was always the part that mattered; the account was only ever the
+thing that would let two devices find each other.
+
+## Installing, and why it matters here
+
+The app is installable on Windows, macOS, Linux, Android and iOS. That is not
+decoration for a password manager that keeps the only copy of your vault.
+
+- **IndexedDB is evictable by default.** Browsers clear "best-effort" storage
+  under disk pressure. Safari deletes script-written storage for sites left
+  unvisited for seven days. Neither asks first, and neither tells you after.
+- **Installing changes that.** Chromium grants durable storage to installed
+  apps without prompting; an iOS home-screen web app is exempt from the
+  seven-day rule that a Safari tab is not.
+- The app therefore asks for persistent storage as soon as a vault exists,
+  reports the answer in Settings, and says so plainly when the answer is no.
+
+None of this is a backup. Durable storage is a promise about automatic
+deletion, not about the device continuing to exist. Export.
+
+### What the service worker does
+
+It precaches the built assets and serves them when the network is gone. That is
+all. `runtimeCaching` is empty, there are no remote origins, and the vault never
+travels over the network, so there is nothing a cache could hold that would be
+worth taking.
+
+Updates use `registerType: 'prompt'`, not `autoUpdate`. A new version downloads
+and then waits. Swapping the cryptography out from underneath an unlocked vault
+is not a thing to do quietly, so the user is asked.
 
 ## Three places the original plan was wrong
 
@@ -156,26 +207,39 @@ The program's job is to make sure you know its price before you do.
 
 ## Testing
 
-77 unit tests across three suites (`npm test`), plus a browser smoke test.
+77 unit tests across three suites (`npm test`), plus two browser suites.
 
 The unit tests cover the crypto round trip, tamper and downgrade rejection,
 NFD/NFC agreement, generator distribution and NFC stability across all four
 presets, astral-plane handling in all three length units, and defensive parsing
 of untrusted import files.
 
-The browser test is separate because the unit tests cannot prove the part that
-breaks in practice: it creates a vault, generates a wide-Unicode password, types
-Greek through the on-screen keyboard, locks, reloads the page, fails one unlock,
-succeeds with the NFD spelling of the master password, compares the restored
-password byte for byte, and reads the raw IndexedDB row to confirm no plaintext
-reached the disk.
+`e2e/smoke.mjs` covers what unit tests cannot: it creates a vault, generates a
+wide-Unicode password, types Greek through the on-screen keyboard, locks, reloads
+the page, fails one unlock, succeeds with the NFD spelling of the master password,
+compares the restored password byte for byte, and reads the raw IndexedDB row to
+confirm no plaintext reached the disk.
+
+`e2e/pwa.mjs` validates the manifest and every icon it declares, waits for the
+service worker to activate, then disconnects the network and reloads: the app
+must load from cache, unlock (Argon2id running from cache), show the item intact,
+and accept a new one written with no network at all. It also synthesises the
+install event to exercise that handler, which headless browsers never fire.
 
 ## Next
 
-Phase 2 is sync, and the shape of it is already fixed by what exists: the
-envelope is the wire format, `AuthKey` is already derived and unused, and
-`mergeDocuments` already implements the last-write-wins rule a server would need.
-Before that is worth building, note what LWW costs — a simultaneous edit on two
-devices leaves one of them gone, without a trace and without a prompt. The plan
-lists vector clocks as the advanced alternative. They are not advanced; they are
-the honest version.
+Nothing is required. A local-only vault on an installed app is a complete,
+coherent tool, and it is the version with no server to run, no account to
+breach, and no monthly bill to justify.
+
+If sync is ever wanted, its shape is already fixed by what exists: the envelope
+is the wire format, `AuthKey` is derived and unused, and `mergeDocuments`
+implements the last-write-wins rule a server would need. Note what that rule
+costs before adopting it — a simultaneous edit on two devices leaves one of them
+gone, without a trace and without a prompt. The plan lists vector clocks as the
+advanced alternative. They are not advanced; they are the honest version.
+
+The nearer additions, in rough order of value for a local-only build, are TOTP
+code generation (the secrets are already stored), a second vault on the same
+device, and the browser extension — which would need to reach the vault, and so
+is the first feature that would genuinely change this threat model.
