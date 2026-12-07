@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta
+      name="description"
+      content="UniPass: a local-first, zero-knowledge password manager with a Unicode-aware generator."
+    />
+    <!--
+      No remote origins are referenced. The policy below is enforced again by
+      headers in production; a meta tag alone cannot restrict frame-ancestors.
+
+      'wasm-unsafe-eval' is required and is not a loosening of 'unsafe-eval':
+      it permits WebAssembly compilation only, which Argon2id needs. Without
+      it the KDF silently falls back to PBKDF2 -- weaker for the same wall
+      clock -- and the user is never told why.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>UniPass</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
